@@ -1,6 +1,8 @@
-# LumiTV Server
+# LumiTV Web
 
-LumiTV（流萤）服务端：影视聚合 Web 端 + 管理后台。
+LumiTV（流萤）Web 端：影视聚合 + 管理后台。
+
+仓库：https://github.com/m17y/lumitv-web
 
 前端界面基于公开镜像 `lampon/omnibox:v1.4.4` 的构建产物，做了品牌替换与默认主题改造；
 **本仓库只包含改造层，不含服务端源码。**
@@ -13,6 +15,7 @@ LumiTV（流萤）服务端：影视聚合 Web 端 + 管理后台。
 | 前端产物 | `static/`（已改为 LumiTV 品牌） |
 | 默认主题 | LumiTV Ink（单色 / Geist） |
 | 服务端 | 外部二进制，需自行获取 |
+| 版本端点 | `version.json` |
 
 ## 改造内容
 
@@ -20,7 +23,7 @@ LumiTV（流萤）服务端：影视聚合 Web 端 + 管理后台。
    - 页面标题、meta、header 文案、PWA manifest
    - 爬虫 spider key（`lumitv_quark` 等）
    - localStorage key（`lumitv-danmu-config` 等）
-   - 更新检查地址、Docker 链接指向本仓库
+   - 更新检查地址指向本仓库 `version.json`
 2. **默认主题**：把 `ocean-breeze` 预设替换为 `LumiTV Ink` 单色主题
    - light：背景 `oklch(0.99 0 0)` / 前景 `oklch(0 0 0)` / 主色 `oklch(0 0 0)`
    - dark：背景 `oklch(0 0 0)` / 前景 `oklch(1 0 0)` / 主色 `oklch(1 0 0)`
@@ -32,6 +35,7 @@ LumiTV（流萤）服务端：影视聚合 Web 端 + 管理后台。
 ```
 static/            前端构建产物（已改造，可直接托管）
 data/              运行时数据（SQLite + 爬虫），对应容器 /app/data
+version.json       版本检查端点
 scripts/
   patch-branding.py  品牌替换脚本（可重跑）
   apply-theme.py     默认主题注入脚本
