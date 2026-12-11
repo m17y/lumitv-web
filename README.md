@@ -29,6 +29,9 @@ LumiTV（流萤）Web 端：影视聚合 + 管理后台。
    - dark：背景 `oklch(0 0 0)` / 前景 `oklch(1 0 0)` / 主色 `oklch(1 0 0)`
    - 圆角 `0.5rem`，字体 Geist
 3. **Logo**：替换为 LumiTV 的 P3 标识（光迹三角形）
+4. **调色板并入单色**：硬编码的 blue / green / emerald 调色板全部映射到中性灰阶，
+   避免绿、蓝按钮破坏单色主题（`destructive` 红与 `chart-1` 琥珀保留）
+5. **缓存指纹**：核心资源改名为 `index-lumitv2.*`，强制浏览器重新拉取
 
 ## 目录
 
