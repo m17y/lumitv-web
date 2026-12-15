@@ -1,22 +1,33 @@
 # LumiTV Web
 
-LumiTV（流萤）Web 端：影视聚合 + 管理后台，LumiTV Ink 单色主题（白/黑，跟随系统）。
+LumiTV（流萤）Web 端：影视聚合 + 管理后台。
 
 仓库：https://github.com/m17y/lumitv-web
 
-**服务端是自家完整复刻**（`server/`，Node 20+，源码全开，MIT），
-不用闭源的 `lampon/omnibox` 镜像；镜像本身由 GitHub Actions 构建发布到 GHCR。
+**服务端是自家完整复刻**（`server/`，Node 20+，源码全开，MIT），不使用闭源的
+`lampon/omnibox` 镜像；镜像由 GitHub Actions 构建并发布到 GHCR。
+
+## 两种前端，一个服务端
+
+| 前端 | 路径 | 说明 |
+|---|---|---|
+| 原版 UI（默认） | `/` | OmniBox / LumiTV React 构建产物，直接跑在复刻服务端上，界面、路由、交互与原版一致 |
+| LumiTV Ink | `/lite` | 自研单色主题（白底黑字 / 黑底白字，跟随系统），无构建步骤的 ESM 版本 |
+
+两个前端共用同一套 `/api/*`。服务端默认走 **原版兼容层**（`server/src/compat/`），
+按 v1.4.4 实测契约实现 160 条路由；`COMPAT=0` 可退回自研接口。
 
 ## 当前状态
 
 | 项 | 值 |
 |---|---|
-| 服务端 | `server/` — OmniBox 完整复刻（路由 / 源引擎 / 代理 / 直播 / 网盘 / 弹幕） |
-| 前端 | `server/public/` — 纯 ESM + hash 路由，无构建步骤 |
-| 主题 | LumiTV Ink：light 白底黑字 / dark 黑底白字，`prefers-color-scheme` 跟随系统 |
+| 服务端 | `server/` — OmniBox v1.4.4 复刻（路由 / 采集站引擎 / 代理 / 直播 / 网盘 / 弹幕） |
+| 原版 UI | `server/public/` — React 构建产物，零改动直接可用 |
+| 单色 UI | `server/public-lite/` — 纯 ESM + hash 路由 |
+| 接口契约 | `server/src/compat/` — 信封、JWT、分页、错误文案按原版对齐 |
 | 镜像 | `ghcr.io/m17y/lumitv-web:latest`（amd64 + arm64），Actions 构建 |
-| 数据 | `./data/db.json` + `sources/` |
-| `static/` | **存档**：闭源官方镜像的 React 产物，与本服务端 API 不兼容，不参与部署 |
+| 数据 | `./data/compat.json`（原版 JSON 化的 9 张表） |
+| `static/` | 原版前端产物的存档副本，`server/public/` 与之同源 |
 
 ## 部署
 
@@ -27,119 +38,50 @@ docker compose pull && docker compose up -d
 docker compose logs -f lumitv
 ```
 
-打开 `http://<宿主机IP>:7023`；管理后台 `/#/admin`，用 `ADMIN_TOKEN` 登录
-（留空则首次启动自动生成并打印在日志里）。
+打开：
 
-播种默认资源（幂等）：
+- 原版界面 `http://<宿主机IP>:7023` —— 首次进入是「安全访问验证」，输入你设置的口令即可
+- 单色界面 `http://<宿主机IP>:7023/lite`
 
-```bash
-python3 scripts/seed-omnibox.py http://127.0.0.1:7023 '<ADMIN_TOKEN>'
-```
-
-| 分类 | 数量 | 内容 |
-|---|---|---|
-| 影视采集源 | 1 个源 / 9 个接口 | 无尽 / 闪电 / 金鹰 / 光速 / 红牛 / 豪华 / 魔都 / 天涯 / 360 |
-| 直播源 | 4 | IPTV-org 中国 / YueChan / Fanmingming IPv6 / IPTV-org 全球 |
-
-复刻没有「平台直播间」（B站/虎牙房间号）概念，原脚本里那 3 条不适用。
-
-### 镜像从哪来
-
-`.github/workflows/docker-publish.yml` 在推 `main` / 打 `v*` tag 时构建多架构镜像并推到
-`ghcr.io/m17y/lumitv-web`：`latest`、分支名、`sha-xxxxxxx`、语义化版本标签各一份。
-当前已发布 **linux/amd64 + linux/arm64**，包是 public，可以直接 `docker pull`，不用登录。
-
-以后若把包改成私有，拉取前先登录：
+首次启动没有访问口令时，先设一个：
 
 ```bash
-echo $GITHUB_PAT | docker login ghcr.io -u <你的GitHub用户名> --password-stdin
+curl -X POST http://127.0.0.1:7023/api/settings/security \
+  -H 'content-type: application/json' -d '{"password":"你的口令"}'
 ```
 
-### 不用镜像，本地构建
+（口令至少 6 位；重设口令会让已签发的 token 全部失效，这是原版行为。）
 
-```bash
-# 注释掉 compose 里的 image:，启用 build:（context: ./server）
-docker compose up -d --build
-# 或者直接：
-docker build -t lumitv/server:local server
-```
+## 接口契约
 
-### 不用 Docker
+复刻层按原版镜像的实测行为实现，几个容易踩的点：
 
-```bash
-cd server
-SITE_NAME=LumiTV ADMIN_TOKEN=你的口令 PORT=7023 node src/server.js
-```
-
-## 编排要点
-
-| 项 | 值 | 说明 |
-|---|---|---|
-| 镜像 | `${LUMITV_IMAGE:-ghcr.io/m17y/lumitv-web:latest}` | 可指向任意 tag / 私有仓库 |
-| 端口 | 容器 `7023`，宿主 `${LUMITV_PORT}` | 只改宿主侧 |
-| `./data` → `/app/data` | `db.json` + 爬虫源 | 重启、换镜像都不丢 |
-| 健康检查 | 镜像内置 `GET /api/health` | Dockerfile 里，compose 不重复声明 |
-| 前端 | 镜像内 `/app/public` | 改前端可不重建镜像，挂 `./overlay/public` |
-
-## 常见坑
-
-- **Linux 权限**：容器以 uid 10001 运行，bind mount 的 `./data` 属 root 会写不进去，
-  先 `sudo chown -R 10001:10001 data`；或换命名卷（compose 里有注释）。
-- **拉不到镜像**：GHCR 包默认私有，`docker login ghcr.io` 或把包设为 public。
-- **arm64**：镜像本身多架构，Apple Silicon 原生跑，不需要 `platform: linux/amd64`。
-- **升级**：`docker compose pull && docker compose up -d`。
-- **换 `SITE_NAME`**：改 `.env` 后 `docker compose up -d`。
-- **别挂 `static/`**：那份 React 前端调 `/api/site`、`/api/iptv`、`/api/live-room` 等 50+ 接口，
-  本服务端一个都没有，挂上去整站白屏。
-
-## 主题（LumiTV Ink）
-
-`server/public/app.css` 全部走 `:root` 变量：
-
-| | light | dark |
-|---|---|---|
-| 背景 | `#fff` | `#000` |
-| 前景 | `#000` | `#fff` |
-| 强调 | 前景色本身 | 前景色本身 |
-| 圆角 | `8px`（0.5rem） | `8px` |
-| 字体 | Geist → 系统栈 | 同左 |
-
-只有危险操作保留红（`--danger`）、告警保留琥珀（`--warn`）。
-想强制某一种：给 `<html>` 加 `data-theme` 或改 `@media (prefers-color-scheme: light)` 那段即可。
-
-## `static/`（存档，未参与部署）
-
-上游 `lampon/omnibox:v1.4.4` 的前端产物，做过品牌与主题改造，留档以便对照/回迁：
-
-1. **品牌替换**：`OmniBox` / `omnibox` → `LumiTV` / `lumitv`（标题、meta、header、PWA manifest、
-   爬虫 spider key、localStorage key、更新检查地址）
-2. **默认主题**：`ocean-breeze` → `LumiTV Ink` 单色主题（oklch 白/黑 + Geist + 0.5rem 圆角）
-3. **Logo**：LumiTV P3 标识（光迹三角形）
-4. **调色板并入单色**：硬编码 blue / green / emerald 映射到中性灰阶
-5. **缓存指纹**：核心资源改名 `index-lumitv2.*`
-6. **图标**：favicon.ico、PWA 192/512、`apple-touch-icon`
+- 统一信封 `{code, message, data, success}`；出错时 `code` 等于 HTTP 状态码，`message` 是中文原文
+- 分页 `{list,total,page,pageSize}`，`page` 从 1 起，`pageSize` 默认 20
+- 鉴权是 HS256 JWT，claim 里带 `password_hash`，所以改密码即刻踢掉旧 token
+- 四套鉴权并存：Bearer JWT、免鉴权前缀、`?token=`（tvbox/uz/js-drive）、HTTP Basic `omnibox:<tvbox_token>`（catvod）
+- 若干接口是**裸透传**，不套信封：`/api/proxy/*`、`/api/iptv/proxy`、`/api/torrent/:sid/:idx`、`/api/catvod/*`、`*.m3u`
+- `GET /api/site-media/:id/:action` 只接受 `type=2`（苹果CMS JSON）采集站，其余返回 `400 不支持的采集站类型`
+- 采集站上游的真实调用：`home ?ac=list&pg=N`、`category ?ac=videolist&pg=N&t=tid`、`search ?ac=list&pg=1&wd=kw`（page 被忽略）、`detail ?ac=detail&ids=id`
+- `class[].type_pid` 输出字符串 `"<nil>"`（原版 `fmt.Sprint(nil)` 的产物），前端靠它判断顶级分类
+- `DELETE /api/live-room` 的 ids 走 **query**，放 body 里原版不认
 
 ## 目录
 
 ```
-server/                服务端 + 前端（镜像构建真源）
-  src/ routes/ sources/ providers/ lib/
-  public/  app.css(LumiTV Ink) / app.js / views/
-  Dockerfile
-.github/workflows/     docker-publish.yml（构建推 GHCR）
-static/                存档：闭源官方镜像的前端产物
-data/                  运行时数据（对应容器 /app/data）
-docker-compose.yml     拉 GHCR 镜像运行（可切本地构建）
-.env.example           镜像 / 端口 / 口令 / 可选能力
-scripts/
-  seed-omnibox.py      播种默认资源（幂等）
-  seed-defaults.py     闭源官方镜像的旧播种脚本（留档）
-  patch-branding.py    static/ 品牌替换
-  apply-theme.py       static/ 主题注入
+server/
+  src/compat/        原版兼容层（envelope / jwt / store / auth / cms / routes/*）
+  src/routes/        自研接口（COMPAT=0 或兼容层未覆盖时兜底）
+  src/lib/           http / db / static / log
+  public/            原版前端构建产物（默认根路径）
+  public-lite/       单色主题前端（/lite）
+docker-compose.yml   部署编排（拉 GHCR 镜像，本地 build 已注释）
+.github/workflows/   Actions：构建并推送 GHCR（amd64 + arm64）
 ```
 
-## 合规声明
+## 已知边界
 
-- `server/` 为作者重写实现，MIT，不含上游任何代码或镜像层。
-- `static/` 中原始代码版权归上游作者所有，此处仅保存改造后的产物。
-- 影视资源接口由使用者自行配置，本仓库不附带任何片源。
+- 115 / UC / Quark / 百度 / 阿里 的扫码登录、网盘刮削、PT 下载、pansou 这些**依赖账号或第三方服务**的功能，
+  只复刻了请求/响应形状，没有真账号时返回原版同款错误文案
+- `/api/live/:platform/:room_id` 是 302 跳转到真实流地址，能否播取决于上游平台
+- 原版 UI 的封面/海报走豆瓣图片代理，豆瓣会按 IP 限流，失败时是原版同款 `403 图片请求失败`

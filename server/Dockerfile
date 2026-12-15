@@ -19,7 +19,10 @@ WORKDIR /app
 
 COPY package.json ./
 COPY src ./src
+# public     = 原版前端构建产物（OmniBox / LumiTV 皮肤，默认根路径）
+# public-lite = 自研单色轻前端（挂在 /lite）
 COPY public ./public
+COPY public-lite ./public-lite
 COPY spiders ./spiders
 COPY scripts ./scripts
 
@@ -32,6 +35,6 @@ VOLUME ["/app/data"]
 EXPOSE 7023
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||7023)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+  CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||7023)+'/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 CMD ["node", "src/server.js"]

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 export const PUBLIC_DIR = path.join(ROOT_DIR, 'public');
+export const PUBLIC_LITE_DIR = path.join(ROOT_DIR, 'public-lite');
 export const SPIDER_DIR = path.join(ROOT_DIR, 'spiders');
 
 const dataDir = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(ROOT_DIR, 'data');

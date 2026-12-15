@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { PUBLIC_DIR } from '../config.js';
+import { PUBLIC_DIR, PUBLIC_LITE_DIR } from '../config.js';
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -8,52 +8,86 @@ const MIME = {
   '.mjs': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.webp': 'image/webp',
+  '.gif': 'image/gif',
   '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.ttf': 'font/ttf',
   '.map': 'application/json; charset=utf-8',
-  '.txt': 'text/plain; charset=utf-8'
+  '.txt': 'text/plain; charset=utf-8',
+  '.jar': 'application/java-archive',
+  '.m3u': 'audio/x-mpegurl; charset=utf-8',
+  '.m3u8': 'application/vnd.apple.mpegurl'
 };
 
 function safeJoin(root, requestPath) {
-  const decoded = decodeURIComponent(requestPath.split('?')[0]);
+  let decoded;
+  try {
+    decoded = decodeURIComponent(requestPath.split('?')[0]);
+  } catch {
+    return null;
+  }
   const resolved = path.resolve(root, `.${decoded}`);
-  return resolved.startsWith(root) ? resolved : null;
+  return resolved === root || resolved.startsWith(root + path.sep) ? resolved : null;
 }
 
-/** 静态资源：优先命中文件，miss 时回落到 SPA 入口 */
-export function serveStatic(req, res, pathname) {
-  const target = pathname === '/' ? '/index.html' : pathname;
-  const filePath = safeJoin(PUBLIC_DIR, target);
-  if (filePath && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
-    return sendFile(res, filePath, target);
+function isFile(p) {
+  try {
+    return fs.statSync(p).isFile();
+  } catch {
+    return false;
   }
-  if (path.extname(target)) {
+}
+
+/**
+ * 静态资源：
+ *   默认根 = 原版前端构建产物（server/public）
+ *   /lite/* = 自带轻前端（server/public-lite）
+ * 非文件路径回落 SPA 入口。
+ */
+export function serveStatic(req, res, pathname) {
+  let root = PUBLIC_DIR;
+  let target = pathname;
+
+  if (pathname === '/lite' || pathname.startsWith('/lite/')) {
+    root = PUBLIC_LITE_DIR;
+    target = pathname.slice('/lite'.length) || '/';
+  }
+
+  if (target === '/' || target === '') target = '/index.html';
+  const filePath = safeJoin(root, target);
+
+  if (filePath && isFile(filePath)) return sendFile(res, filePath, target);
+
+  // 原版前端用 hash 路由，除静态资源外一律回落 index.html
+  if (path.extname(target) && path.extname(target) !== '.html') {
     res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
     res.end('Not Found');
     return true;
   }
-  const index = path.join(PUBLIC_DIR, 'index.html');
-  if (fs.existsSync(index)) return sendFile(res, index, '/index.html');
+
+  const index = path.join(root, 'index.html');
+  if (isFile(index)) return sendFile(res, index, '/index.html');
+
   res.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
-  res.end('前端未构建（缺少 public/index.html）');
+  res.end('前端未构建（缺少 index.html）');
   return true;
 }
 
 function sendFile(res, filePath, urlPath) {
   const stat = fs.statSync(filePath);
   const ext = path.extname(filePath).toLowerCase();
-  const cacheControl = urlPath.startsWith('/vendor/')
-    ? 'public, max-age=31536000, immutable'
-    : 'no-cache';
+  const immutable = /\.(js|css|png|jpg|jpeg|webp|gif|svg|woff2?|ttf|jar)$/i.test(filePath) || urlPath.startsWith('/assets/');
   res.writeHead(200, {
     'content-type': MIME[ext] || 'application/octet-stream',
     'content-length': stat.size,
-    'cache-control': cacheControl
+    'cache-control': immutable ? 'public, max-age=31536000, immutable' : 'no-cache'
   });
   if (res.req?.method === 'HEAD') {
     res.end();

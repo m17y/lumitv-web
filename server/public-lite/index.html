@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+  <title>LumiTV</title>
+  <link rel="icon" href="/favicon.svg" />
+  <link rel="stylesheet" href="/app.css?v=lumitv3" />
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/">
+      <span class="logo-dot"></span>
+      <span id="brand-name">LumiTV</span>
+      <small>影视聚合</small>
+    </a>
+    <form class="searchbar" id="search-form" autocomplete="off">
+      <input id="search-input" name="q" placeholder="搜索影片、剧集、综艺…（回车）" />
+      <button class="btn btn-primary btn-sm" type="submit">搜索</button>
+    </form>
+    <nav class="nav" id="nav">
+      <a href="#/" data-nav="/">首页</a>
+      <a href="#/live" data-nav="/live">直播</a>
+      <a href="#/pan" data-nav="/pan">网盘</a>
+      <a href="#/admin" data-nav="/admin">管理</a>
+    </nav>
+  </header>
+
+  <main id="view">
+    <div class="loading"><span class="spinner"></span> 正在加载…</div>
+  </main>
+
+  <div id="toast-host"></div>
+
+  <script src="/vendor/hls.min.js"></script>
+  <script type="module" src="/app.js?v=lumitv3"></script>
+</body>
+</html>

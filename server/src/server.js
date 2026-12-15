@@ -4,11 +4,15 @@ import { db } from './lib/db.js';
 import { ensureAdminToken } from './lib/auth.js';
 import { handleApi } from './routes/api.js';
 import { handleProxy } from './routes/proxy.js';
+import { handleCompat } from './compat/index.js';
 import { serveStatic } from './lib/static.js';
 import { log } from './lib/log.js';
 
 applySettings(db.settings);
 ensureAdminToken();
+
+/** COMPAT=0 可关闭原版兼容接口（退回自带轻前端） */
+const COMPAT = process.env.COMPAT !== '0';
 
 function sendJson(res, status, payload) {
   const body = JSON.stringify(payload);
@@ -30,8 +34,8 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') {
     res.writeHead(204, {
       'access-control-allow-origin': req.headers.origin || '*',
-      'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
-      'access-control-allow-headers': 'content-type',
+      'access-control-allow-methods': 'GET,POST,PUT,PATCH,DELETE,OPTIONS',
+      'access-control-allow-headers': 'content-type,authorization',
       'access-control-allow-credentials': 'true'
     });
     res.end();
@@ -39,19 +43,23 @@ const server = http.createServer(async (req, res) => {
   }
 
   try {
+    if (url.pathname === '/health' || url.pathname === '/api/health') {
+      return sendJson(res, 200, { status: 'ok', time: new Date().toISOString() });
+    }
     if (url.pathname === '/api/proxy') {
       await handleProxy(req, res, url);
       return;
     }
     if (url.pathname.startsWith('/api/')) {
+      if (COMPAT && (await handleCompat(req, res, url))) return;
       const handled = await handleApi(req, res, url);
-      if (!handled) sendJson(res, 404, { error: '接口不存在' });
+      if (!handled) sendJson(res, 404, { code: 404, message: '接口不存在', data: null, success: false });
       return;
     }
     serveStatic(req, res, url.pathname);
   } catch (err) {
     log.error(`处理请求失败 ${req.method} ${url.pathname}:`, err?.stack || err?.message || err);
-    if (!res.headersSent) sendJson(res, 500, { error: '服务器内部错误' });
+    if (!res.headersSent) sendJson(res, 500, { code: 500, message: '服务器内部错误', data: null, success: false });
     else res.end();
   }
 });
@@ -64,7 +72,7 @@ server.on('clientError', (err, socket) => {
 server.listen(config.port, config.host, () => {
   const shownHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
   log.info(`${config.siteName} 已启动 → http://${shownHost}:${config.port}`);
-  log.info(`数据目录：${config.dataDir}（源 ${db.sources.length} 个 / 直播源 ${db.liveSources.length} 个）`);
+  log.info(`接口模式：${COMPAT ? '原版兼容（/api/*）' : '自带'}；数据目录 ${config.dataDir}`);
 });
 
 function shutdown(signal) {
