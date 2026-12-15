@@ -1,10 +1,15 @@
+import dns from 'node:dns';
 import http from 'node:http';
+
+// 采集站/直播源多在只有 A 记录的主机上，IPv6 优先会先卡几秒再回落
+dns.setDefaultResultOrder('ipv4first');
 import { config, applySettings } from './config.js';
 import { db } from './lib/db.js';
 import { ensureAdminToken } from './lib/auth.js';
 import { handleApi } from './routes/api.js';
 import { handleProxy } from './routes/proxy.js';
 import { handleCompat } from './compat/index.js';
+import { syncLegacyFromCompat } from './compat/lite-sync.js';
 import { serveStatic } from './lib/static.js';
 import { log } from './lib/log.js';
 
@@ -51,6 +56,8 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     if (url.pathname.startsWith('/api/')) {
+      // /lite 走自研接口，先把 compat 数据投影过去，两个界面共用一份源
+      if (COMPAT) syncLegacyFromCompat();
       if (COMPAT && (await handleCompat(req, res, url))) return;
       const handled = await handleApi(req, res, url);
       if (!handled) sendJson(res, 404, { code: 404, message: '接口不存在', data: null, success: false });

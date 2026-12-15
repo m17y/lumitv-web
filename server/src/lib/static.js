@@ -55,7 +55,13 @@ export function serveStatic(req, res, pathname) {
   let root = PUBLIC_DIR;
   let target = pathname;
 
-  if (pathname === '/lite' || pathname.startsWith('/lite/')) {
+  // /lite 补斜杠，保证 html 里的相对资源路径能落到 /lite/*
+  if (pathname === '/lite') {
+    res.writeHead(301, { location: '/lite/' });
+    res.end();
+    return true;
+  }
+  if (pathname.startsWith('/lite/')) {
     root = PUBLIC_LITE_DIR;
     target = pathname.slice('/lite'.length) || '/';
   }

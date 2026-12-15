@@ -12,6 +12,26 @@ import { getJSON } from '../lib/http.js';
 
 export const SUPPORTED_TYPE = 2;
 
+/** 采集站响应的短 TTL 缓存：原版每次导航都打上游，这里只做本地加速，不改契约 */
+const CACHE_TTL = Number(process.env.CMS_CACHE_TTL || 30000);
+const cache = new Map();
+
+function cacheGet(key) {
+  const hit = cache.get(key);
+  if (!hit) return null;
+  if (Date.now() > hit.expire) {
+    cache.delete(key);
+    return null;
+  }
+  return hit.value;
+}
+
+function cacheSet(key, value) {
+  if (!CACHE_TTL) return;
+  if (cache.size > 300) cache.delete(cache.keys().next().value);
+  cache.set(key, { value, expire: Date.now() + CACHE_TTL });
+}
+
 function buildUrl(api, params) {
   const base = String(api || '').trim();
   const sep = base.includes('?') ? '&' : '?';
@@ -61,7 +81,11 @@ function normalizeClass(list) {
 
 export async function fetchRaw(api, params, timeout = 12000) {
   const url = buildUrl(api, params);
-  return getJSON(url, { timeout });
+  const hit = cacheGet(url);
+  if (hit) return hit;
+  const raw = await getJSON(url, { timeout });
+  cacheSet(url, raw);
+  return raw;
 }
 
 /** 首页：{page,pagecount,total,list,class,filters} */
