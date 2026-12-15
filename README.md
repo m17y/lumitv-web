@@ -27,7 +27,6 @@ LumiTV（流萤）Web 端：影视聚合 + 管理后台。
 | 接口契约 | `server/src/compat/` — 信封、JWT、分页、错误文案按原版对齐 |
 | 镜像 | `ghcr.io/m17y/lumitv-web:latest`（amd64 + arm64），Actions 构建 |
 | 数据 | `./data/compat.json`（原版 JSON 化的 9 张表） |
-| `static/` | 原版前端产物的存档副本，`server/public/` 与之同源 |
 
 ## 方式 A：Docker 部署
 
@@ -151,6 +150,8 @@ server/
   src/lib/           http / db / static / log
   public/            原版前端构建产物（默认根路径）
   public-lite/       单色主题前端（/lite）
+scripts/             部署与运维脚本（serve.sh / install-service.sh / passwd.sh）
+data/                运行期数据（compat.json + db.json，不入库）
 docker-compose.yml   部署编排（拉 GHCR 镜像，本地 build 已注释）
 .github/workflows/   Actions：构建并推送 GHCR（amd64 + arm64）
 ```
