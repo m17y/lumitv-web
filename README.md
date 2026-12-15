@@ -90,3 +90,22 @@ docker-compose.yml   部署编排（拉 GHCR 镜像，本地 build 已注释）
   只复刻了请求/响应形状，没有真账号时返回原版同款错误文案
 - `/api/live/:platform/:room_id` 是 302 跳转到真实流地址，能否播取决于上游平台
 - 原版 UI 的封面/海报走豆瓣图片代理，豆瓣会按 IP 限流，失败时是原版同款 `403 图片请求失败`
+
+## 契约差分验证
+
+`server/test/contract-diff.py` 把原版镜像（默认 `127.0.0.1:8033`）和本实现（默认 `127.0.0.1:7091`）
+跑同一批请求，逐条比对 **HTTP 状态码 / 信封 code / message / data 结构**：
+
+```bash
+# 先起一个原版镜像当 oracle，再起本地服务
+python3 server/test/contract-diff.py
+```
+
+用例来自原版前端真实会打的 120 条路径（`front-paths.txt`）展开成 175 个 method+path 组合。
+**网盘相关路径按约定排除**（`/api/*-qr/`、`/api/cloud-*`、`/api/drive*`、`/api/pan115/`、`/api/pancheck/`、`/api/setting/pansou`），
+脚本会打印排除条数。
+
+当前结果：`cases=175 mismatches=0`（排除 40 条网盘用例，纳入 135 条）。
+
+腾讯视频 banner 那条是把原版二进制的请求体逐字节还原后才对齐的——它需要
+`page_bypass_params`、`ams_cookies`、`PostmanRuntime` UA 才拿得到数据，缺一个就返回空列表。

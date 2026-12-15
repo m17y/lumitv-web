@@ -1,5 +1,5 @@
 import { ApiError } from './envelope.js';
-import { getJSON } from '../lib/http.js';
+import { request } from '../lib/http.js';
 
 /** 用 Go encoding/json 的口吻复述解析错误，与原版对外文案一致 */
 export function goJsonError(text, err) {
@@ -98,16 +98,19 @@ export async function fetchRaw(api, params, timeout = 12000) {
   const url = buildUrl(api, params);
   const hit = cacheGet(url);
   if (hit) return hit;
+  let text;
+  try {
+    // Go 对 4xx/5xx 不报错，照样把 body 交给 json.Unmarshal
+    const res = await request(url, { timeout, headers: { accept: 'application/json, text/plain, */*' } });
+    text = await res.text();
+  } catch (err) {
+    throw new ApiError(500, 'Error fetching data: ' + (err?.message || 'unknown'));
+  }
   let raw;
   try {
-    raw = await getJSON(url, { timeout });
+    raw = JSON.parse(String(text).replace(/^\uFEFF/, ''));
   } catch (err) {
-    // 上游返回 HTML/空 body 时，原版是 json.Unmarshal 失败后 500，文案是 Go 原文
-    if (err && err.bodyText !== undefined) {
-      const msg = goJsonError(err.bodyText, err);
-      throw new ApiError(500, msg);
-    }
-    throw new ApiError(500, 'Error fetching data: ' + (err?.message || 'unknown'));
+    throw new ApiError(500, goJsonError(text, err));
   }
   cacheSet(url, raw);
   return raw;
