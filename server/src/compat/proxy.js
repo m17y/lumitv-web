@@ -37,7 +37,7 @@ async function pipe(res, upstream, opts = {}) {
 /** 通用播放代理 */
 export async function handleProxy(req, res, url, options = {}) {
   const target = url.searchParams.get('url');
-  if (!target) return jsonFail(res, 400, '缺少url参数');
+  if (!target) return jsonFail(res, 400, "Please provide a 'url' query parameter.");
 
   const referer = url.searchParams.get('ref') || options.referer || '';
   const headers = { 'user-agent': options.ua || 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36', accept: '*/*' };
@@ -81,6 +81,7 @@ export async function handleProxy(req, res, url, options = {}) {
 
 /** 豆瓣图片代理 */
 export async function doubanImage(req, res, url) {
+  // douban-image 用中文提示，与 /api/proxy/proxy 的英文提示不同
   const target = url.searchParams.get('url');
   if (!target) return jsonFail(res, 400, '缺少url参数');
   let upstream;
@@ -147,44 +148,95 @@ export async function tencentSug(req, res, body) {
 }
 
 /** 腾讯首页 banner 数据 */
+/** 腾讯视频 TV 版 banner：请求体是从原版二进制里字节级还原的（含 page_bypass_params / ams_cookies） */
+const TENCENT_BANNER_URL =
+  'https://pbaccess.video.qq.com/trpc.vector_layout.page_view.PageService/getPage?video_appid=3000010&vversion_platform=2';
+
+const TENCENT_BANNER_BODY = {
+  page_bypass_params: {
+    abtest_bypass_id: 'aa836e91e1411155',
+    app_version: '',
+    params: {
+      caller_id: '3000010',
+      data_mode: 'default',
+      new_mark_label_enabled: '1',
+      page_id: '100113',
+      page_type: 'channel',
+      platform_id: '2',
+      scene: 'channel',
+      specified_strategy: '',
+      user_mode: 'default'
+    },
+    scene: 'channel'
+  },
+  page_context: null,
+  page_params: {
+    ad_exp_ids: '100000',
+    ad_trans_data: '{"game_sessions":[]}',
+    ams_cookies: 'lv_play_index=26; o_minduid=CpGFdExDeM8uP-XHCyma_0PzurMADpcf; appuser=83C1297D3AE9DEFF',
+    free_watch_trans_info: '{"ad_frequency_control_time_list":{}}',
+    new_mark_label_enabled: '1',
+    page_id: '100113',
+    page_type: 'channel',
+    scene: 'channel',
+    skip_privacy_types: '0',
+    support_click_scan: '1',
+    vl_to_mvl: ''
+  }
+};
+
+/** 原版取第一个 CardList 的 children_list.list.cards，只映射 list 卡片（不含广告位） */
+function projectListCard(card) {
+  const p = card?.params || {};
+  const tags = String(p.topic_label || '');
+  const actors = tags ? tags.split('|').filter(Boolean).slice(0, 2).join(' | ') : '';
+  return {
+    id: String(p.cid || card?.id || ''),
+    title: String(p.title || p.mz_title || ''),
+    subtitle: String(p.stitle_pc || ''),
+    imageUrl: String(p.pic_1080x607 || p.image_url || ''),
+    backgroundImage: String(p.pic_1920x800 || ''),
+    genre: String(p.main_genre || ''),
+    actors,
+    description: String(p.rec_normal_reason || ''),
+    tags,
+    type: 'content',
+    isAd: false
+  };
+}
+
 export async function tencentBannerData(req, res) {
   try {
-    const upstream = await request(
-      'https://pbaccess.video.qq.com/trpc.vector_layout.page_view.PageService/getPage?video_appid=3000010&vversion_platform=2',
-      {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'user-agent': 'Mozilla/5.0', referer: 'https://v.qq.com/' },
-        body: JSON.stringify({ page_params: { page_id: 'channel_100113', page_type: 'channel' } }),
-        timeout: 20000
-      }
-    );
-    const raw = await upstream.json().catch(() => null);
-    const cards = raw?.data?.CardList || [];
-    const items = [];
-    for (const card of cards) {
-      for (const child of card.children_list || []) {
-        const params = child.params || {};
-        if (!params.title) continue;
-        items.push({
-          id: String(params.cid || params.id || items.length),
-          title: String(params.title),
-          subtitle: String(params.subtitle || ''),
-          imageUrl: String(params.image_url || params.pic_url || ''),
-          backgroundImage: String(params.background_image || ''),
-          genre: String(params.type_name || ''),
-          actors: String(params.actors || ''),
-          score: String(params.score || ''),
-          isAd: false
-        });
-      }
-      if (items.length >= 12) break;
-    }
-    const body2 = JSON.stringify({ code: 200, message: '获取banner数据成功', data: { items, total: items.length }, success: true });
+    const upstream = await fetch(TENCENT_BANNER_URL, {
+      method: 'POST',
+      headers: {
+        'user-agent': 'PostmanRuntime-ApipostRuntime/1.1.0',
+        accept: '*/*',
+        'content-type': 'application/json'
+      },
+      body: JSON.stringify(TENCENT_BANNER_BODY)
+    });
+    const raw = await upstream.json();
+    const group = (raw?.data?.CardList || [])[0];
+    const cards = group?.children_list?.list?.cards || [];
+    const items = cards.map(projectListCard);
+    const body2 = JSON.stringify({
+      code: 200,
+      message: '获取banner数据成功',
+      data: { items: items.length ? items : null, total: items.length },
+      success: true
+    });
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     res.end(body2);
     return true;
-  } catch {
-    const body2 = JSON.stringify({ code: 500, message: '获取banner数据失败', data: { items: [], total: 0 }, success: false });
+  } catch (err) {
+    // 原版把 Go 的请求错误原文拼进 message
+    const body2 = JSON.stringify({
+      code: 500,
+      message: 'Error fetching data: ' + (err?.message || 'unknown'),
+      data: { items: null, total: 0 },
+      success: false
+    });
     res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
     res.end(body2);
     return true;

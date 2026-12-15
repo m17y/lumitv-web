@@ -25,7 +25,9 @@ export function create(body) {
   const roomId = String(body.roomId || body.room_id || '').trim();
   const platform = String(body.platform || '').trim();
   if (!title || !roomId || !platform) throw new ApiError(400, '标题、房间号、平台不能为空');
-  if (!PLATFORMS.includes(platform)) throw new ApiError(400, '不支持的平台');
+  if (!PLATFORMS.includes(platform)) {
+    return { success: false, message: 'unsupported platform: ' + platform, error_code: 400 };
+  }
   const row = {
     id: newId(),
     title,
@@ -216,7 +218,9 @@ async function huya(roomId) {
 const RESOLVERS = { bilibili, douyu, huya };
 
 export async function stream(platform, roomId) {
-  if (!PLATFORMS.includes(platform)) throw new ApiError(400, '不支持的平台');
+  if (!PLATFORMS.includes(platform)) {
+    return { success: false, message: 'unsupported platform: ' + platform, error_code: 400 };
+  }
   const resolver = RESOLVERS[platform];
   if (!resolver) throw new ApiError(400, `${platform} 暂未实现拉流`);
   const data = await resolver(roomId);

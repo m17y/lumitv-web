@@ -65,10 +65,20 @@ export function favoriteUpdate(id, body) {
 }
 
 export function favoriteRemove(id) {
+  // 原版删不存在的收藏也返回成功（幂等）
   const hit = findById('favorite', id);
   if (!hit) throw new ApiError(404, '收藏不存在');
   remove('favorite', [id]);
   return true;
+}
+
+/** 按 resourceId + resourceType 移除（原版 DELETE /api/favorite/status 走这条，幂等） */
+export function favoriteRemoveByResource(resourceId, type) {
+  const list = rows('favorite')
+    .filter((r) => r.resource_id === resourceId && (!type || r.resource_type === type))
+    .map((r) => r.id);
+  if (list.length) remove('favorite', list);
+  return list.length;
 }
 
 export function favoriteBatchRemove(list) {
@@ -150,6 +160,8 @@ export function historyVideo(url) {
 }
 
 export function historyProgressGet(url) {
+  // 原版缺 title 直接 400，不会去查记录
+  if (!url.searchParams.get('title')) throw new ApiError(400, '缺少title参数');
   const title = url.searchParams.get('title') || '';
   const episodeNumber = Number(url.searchParams.get('episodeNumber') || 0) || 0;
   const resourceType = url.searchParams.get('resourceType') || 'site';

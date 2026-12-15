@@ -35,13 +35,9 @@ export async function handle(action, id, url) {
       return { message: '获取成功', data: { parse: 1, url: '' } };
     }
     case 'detail': {
+      // 原版不校验 id：缺省时照样把空 ids 传给上游并原样返回
       const vid = url.searchParams.get('id') || '';
-      if (!vid) throw new ApiError(400, '缺少id参数');
-      try {
-        return { message: '获取成功', data: await cms.detail(row.api, vid) };
-      } catch (err) {
-        throw new ApiError(500, '未找到详情信息');
-      }
+      return { message: '获取成功', data: await cms.detail(row.api, vid) };
     }
     default:
       throw new ApiError(400, '不支持的action');

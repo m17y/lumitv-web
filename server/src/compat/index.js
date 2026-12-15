@@ -7,6 +7,8 @@ import * as iptv from './routes/iptv.js';
 import * as live from './routes/live.js';
 import * as user from './routes/user.js';
 import * as misc from './routes/misc.js';
+import { doubanRecommendation } from './routes/douban.js';
+import { forwardDanmaku } from '../providers/danmaku.js';
 import * as cproxy from './proxy.js';
 import { tmdbEnabled, tmdbSearch, tmdbDetail } from '../providers/tmdb.js';
 import { config } from '../config.js';
@@ -238,7 +240,15 @@ on('POST', /^\/api\/iptv\/([^/]+)\/default$/, async (req, res, url, p) => {
   iptv.setDefault(p[0]);
   return ok(res, null, '设置默认IPTV成功');
 });
-on('GET', /^\/api\/iptv\/proxy$/, async (req, res, url) => cproxy.handleProxy(req, res, url));
+on('GET', /^\/api\/iptv\/proxy$/, async (req, res, url) => {
+  // 原版缺参时是纯文本 400，不是信封
+  if (!url.searchParams.get('url')) {
+    res.writeHead(400, { 'content-type': 'text/plain; charset=utf-8' });
+    res.end('Missing url parameter');
+    return true;
+  }
+  return cproxy.handleProxy(req, res, url);
+});
 on('GET', /^\/api\/iptv\/([^/]+)\/channels\/custom$/, async (req, res, url, p) => ok(res, await iptv.channels(p[0]), '获取频道列表成功'));
 on('GET', /^\/api\/iptv\/([^/]+)\/channels$/, async (req, res, url, p) => ok(res, await iptv.channels(p[0]), '获取频道列表成功'));
 
@@ -304,12 +314,19 @@ on('GET', /^\/api\/live-room\/info$/, async (req, res, url) => {
       multiStreamUrls: payload?.multi_stream_urls || []
     });
   }
-  return ok(res, { data, total: page.total, page: page.page, pageSize: page.pageSize, pages: Math.ceil(page.total / page.pageSize) || 0 }, '获取直播间列表成功');
+  return ok(res, {
+    data,
+    total: page.total,
+    page: page.page,
+    pageSize: page.pageSize,
+    pages: Math.ceil(page.total / page.pageSize) || 0,
+    elapsed: 0
+  }, '获取直播间列表成功');
 });
 on('GET', /^\/api\/live-room\/([^/]+)$/, async (req, res, url, p) => {
   const row = findById('live_room', p[0]);
   if (!row) throw new ApiError(404, '直播间不存在');
-  return ok(res, toCamel(row), '获取成功');
+  return ok(res, toCamel(row), '获取直播间成功');
 });
 on('POST', /^\/api\/live-room$/, async (req, res) => ok(res, live.create(await readBody(req)), '创建直播间成功'));
 on('PUT', /^\/api\/live-room\/([^/]+)$/, async (req, res, url, p) => ok(res, live.update(p[0], await readBody(req)), '更新直播间成功'));
@@ -334,14 +351,20 @@ on('GET', /^\/api\/favorite\/status$/, async (req, res, url) => {
 });
 on('POST', /^\/api\/favorite$/, async (req, res) => ok(res, user.favoriteAdd(await readBody(req)), '添加收藏成功'));
 on('PUT', /^\/api\/favorite\/([^/]+)$/, async (req, res, url, p) => ok(res, user.favoriteUpdate(p[0], await readBody(req)), '更新收藏成功'));
+// 原版：DELETE /api/favorite/status?resourceId=&type= 幂等移除，恒返回成功
+on('DELETE', /^\/api\/favorite\/status$/, async (req, res, url) => {
+  user.favoriteRemoveByResource(url.searchParams.get('resourceId') || '', url.searchParams.get('type') || '');
+  return ok(res, null, '移除收藏成功');
+});
 on('DELETE', /^\/api\/favorite\/([^/]+)$/, async (req, res, url, p) => {
   user.favoriteRemove(p[0]);
   return ok(res, null, '移除收藏成功');
 });
 on('DELETE', /^\/api\/favorite$/, async (req, res) => {
   const body = await readBody(req).catch(() => ({}));
-  if (!ids(body).length) throw new ApiError(400, '缺少必要参数');
-  return ok(res, { deleted: user.favoriteBatchRemove(ids(body)) }, '批量移除收藏成功');
+  if (!Array.isArray(body.ids)) throw new ApiError(400, '缺少必要参数');
+  user.favoriteBatchRemove(ids(body));
+  return ok(res, null, '批量移除收藏成功');
 });
 
 // ---------------- play-history ----------------
@@ -465,7 +488,7 @@ on('GET', /^\/api\/tmdb\/(movie|tv)\/([^/]+)\/credits$/, async (req, res, url, p
 // ---------------- 豆瓣 ----------------
 
 on('GET', /^\/api\/douban-search$/, async (req, res, url) => ok(res, await misc.doubanSearch(url), '获取成功'));
-on('GET', /^\/api\/douban-recommendation$/, async (req, res, url) => ok(res, await misc.doubanRecommendation(url), '获取成功'));
+on('GET', /^\/api\/douban-recommendation$/, async (req, res, url) => ok(res, await doubanRecommendation(url), '获取成功'));
 
 // ---------------- 弹幕 ----------------
 
@@ -474,6 +497,17 @@ on('GET', /^\/api\/danmu\/$/, async (req, res) => {
   return send(res, 200, { code: 200, message, data, success: true });
 });
 on('GET', /^\/api\/danmu\/logs$/, async (req, res) => ok(res, misc.danmuLogs(), '获取日志成功'));
+// 原版先校验参数，再转发到弹幕服务
+on('GET', /^\/api\/danmu\/comment\/([^/]+)$/, async (req, res, url, p) => {
+  if (!/^\d+$/.test(p[0])) throw new ApiError(400, '无效的commentId');
+  const result = await forwardDanmaku('/comment/' + p[0] + (url.search || ''));
+  return ok(res, result, '获取弹幕成功');
+});
+on('GET', /^\/api\/danmu\/search\/episodes$/, async (req, res, url) => {
+  if (!url.searchParams.get('anime')) throw new ApiError(400, '缺少anime参数');
+  const result = await forwardDanmaku('/search/episodes' + (url.search || ''));
+  return ok(res, result, '搜索剧集成功');
+});
 on('GET', /^\/api\/danmu\/(search\/anime|search\/episodes|bangumi\/[^/]+|comment\/[^/]+)$/, async (req, res, url) => {
   const target = url.pathname.replace('/api/danmu', '');
   const result = await forwardDanmaku(target + (url.search || ''));
@@ -490,7 +524,7 @@ on('GET', /^\/api\/proxy\/douban-image$/, async (req, res, url) => cproxy.douban
 on('GET', /^\/api\/proxy\/hot$/, async (req, res, url) => cproxy.hot(req, res, url));
 on('GET', /^\/api\/proxy\/youtube-live$/, async (req, res, url) => {
   const target = url.searchParams.get('url');
-  if (!target) throw new ApiError(400, '缺少url参数');
+  if (!target) throw new ApiError(400, "Please provide a 'url' query parameter.");
   return cproxy.handleProxy(req, res, url);
 });
 on('POST', /^\/api\/proxy\/tencent-sug$/, async (req, res) => cproxy.tencentSug(req, res, await readBody(req)));
@@ -527,13 +561,15 @@ on('DELETE', /^\/api\/cloud-drive\/metadata\/([^/]+)$/, async (req, res, url, p)
 on('GET', /^\/api\/torrent\/health$/, async (req, res) => ok(res, misc.torrentHealth(), '获取成功'));
 on('GET', /^\/api\/torrent\/sessions$/, async (req, res) => ok(res, misc.torrentSessions(), '获取成功'));
 on('POST', /^\/api\/torrent\/add$/, async (req, res) => {
-  throw new ApiError(400, '种子下载未启用');
+  const body = await readBody(req).catch(() => ({}));
+  if (!String(body.magnet || body.url || '').trim()) throw new ApiError(400, '缺少磁力链接');
+  throw new ApiError(404, '会话未找到');
 });
-on('GET', /^\/api\/torrent\/([^/]+)\/(info|\d+)$/, async (req, res) => {
-  throw new ApiError(404, '会话不存在');
+on('GET', /^\/api\/torrent\/([^/]+)\/(info|[^/]+)$/, async (req, res) => {
+  throw new ApiError(404, '会话未找到');
 });
 on('DELETE', /^\/api\/torrent\/([^/]+)$/, async (req, res) => {
-  throw new ApiError(404, '会话不存在');
+  throw new ApiError(404, '会话未找到');
 });
 
 // ---------------- 扫码登录（未配置） ----------------
@@ -552,12 +588,14 @@ on('GET', /^\/api\/(quark-uc-qr|uc-token-qr|ali-qr|ali-open-qr|baidu-qr)\/status
 // ---------------- TVBox / UZ / CatVod ----------------
 
 on('GET', /^\/api\/tvbox\/subscription$/, async (req, res, url) => {
+  if (!url.searchParams.get('token')) throw new ApiError(401, '缺少访问令牌');
   const { tvboxSubscription } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(tvboxSubscription(url, req)));
   return true;
 });
 on('GET', /^\/api\/uz\/subscription$/, async (req, res, url) => {
+  if (!url.searchParams.get('token')) throw new ApiError(401, '缺少访问令牌');
   const { uzSubscription } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(uzSubscription(url, req)));

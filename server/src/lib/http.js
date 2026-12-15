@@ -102,8 +102,12 @@ export async function getJSON(url, options = {}) {
   });
   try {
     return JSON.parse(text.replace(/^\uFEFF/, ''));
-  } catch {
-    throw new HttpError(502, '上游返回非 JSON');
+  } catch (err) {
+    // 保留原始 body，让调用方拿到 Go 风格的解析错误文案
+    const e = new HttpError(502, '上游返回非 JSON');
+    e.bodyText = text;
+    e.parseError = err;
+    throw e;
   }
 }
 
