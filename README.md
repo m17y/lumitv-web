@@ -30,31 +30,173 @@ LumiTV（流萤）Web 端：影视聚合 + 管理后台。
 
 ## 方式 A：Docker 部署
 
+镜像由 GitHub Actions 构建推送（`.github/workflows/docker-publish.yml`），
+`ghcr.io/m17y/lumitv-web:latest` 是 amd64 + arm64 的多架构 manifest，不需要自己 build。
+
+### 三步启动
+
 ```bash
-cp .env.example .env          # 填 ADMIN_TOKEN，按需改端口
+cp .env.example .env          # 按需改端口 / 站点名 / 管理口令
 docker compose pull
 docker compose up -d
-docker compose logs -f lumitv
 ```
 
-默认用命名卷 `lumitv-data` 存数据，不用管权限。想直接读宿主机上的数据文件，
-把 compose 里的 `lumitv-data:/app/data` 换成 `./data:/app/data`，并先
-`sudo chown -R 10001:10001 ./data`（容器内以 uid 10001 运行）。
-目录不可写时服务端会在启动日志里直接提示，不会静默丢数据。
+打开 `http://<宿主机IP>:7023`（原版界面）或 `http://<宿主机IP>:7023/lite`（单色界面）。
 
-打开：
-
-- 原版界面 `http://<宿主机IP>:7023` —— 首次进入是「安全访问验证」，输入你设置的口令即可
-- 单色界面 `http://<宿主机IP>:7023/lite`
-
-首次启动没有访问口令时，先设一个：
+首次进入是「安全访问验证」。库里还没有口令时，先设一个：
 
 ```bash
 curl -X POST http://127.0.0.1:7023/api/settings/security \
   -H 'content-type: application/json' -d '{"password":"你的口令"}'
 ```
 
-（口令至少 6 位；重设口令会让已签发的 token 全部失效，这是原版行为。）
+口令至少 6 位；重设口令会让已签发的 token 全部失效，这是原版行为。
+设完之后也可以在浏览器里改：`http://<宿主机IP>:7023/admin/security`。
+
+### 镜像标签
+
+| Tag | 何时产生 | 说明 |
+|---|---|---|
+| `latest` | `main` 每次推送 | 跟随最新代码 |
+| `main` | 同上 | 与 latest 同 digest |
+| `sha-<短SHA>` | 每次构建 | **不可变**，固定某次提交 |
+| `1.4.4` / `1.4` | 推 `v*` tag | 语义化版本 |
+
+长期运行建议钉死版本，免得 `latest` 更新后重启就换了代码：
+
+```bash
+# .env
+LUMITV_IMAGE=ghcr.io/m17y/lumitv-web:sha-9532d90
+```
+
+镜像标签里带 `org.opencontainers.image.revision`，可以直接核对对应哪次提交：
+
+```bash
+docker inspect ghcr.io/m17y/lumitv-web:latest \
+  --format '{{index .Config.Labels "org.opencontainers.image.revision"}}'
+```
+
+### 数据卷：`name:` 这行不能省
+
+```yaml
+volumes:
+  lumitv-data:
+    name: lumitv-data
+```
+
+省掉 `name:`，compose 会按项目名生成 `lumitv-web_lumitv-data`，
+和 `docker run -v lumitv-data:/app/data` 用的不是同一个卷。
+表现是「数据不见了」，实际只是挂到了新卷上。
+
+### 权限：默认命名卷，不用 chown
+
+容器内以 uid 10001 非 root 运行。命名卷由 Docker 管属主，开箱即用。
+
+想直接在宿主机上读写数据文件，改成目录挂载，并先授权：
+
+```bash
+mkdir -p data && sudo chown -R 10001:10001 data
+# 再把 compose 里 lumitv-data:/app/data 换成 ./data:/app/data
+```
+
+目录不可写时，服务端会在启动日志里直接报错，不会静默丢数据。
+
+### 端口：别绑 127.0.0.1
+
+```yaml
+ports:
+  - "${LUMITV_PORT:-7023}:7023"
+```
+
+写成 `127.0.0.1:7023:7023` 只有本机能访问，局域网里的电视 / 手机连不上。
+
+### 常用命令
+
+| 操作 | 命令 |
+|---|---|
+| 看日志 | `docker compose logs -f lumitv` |
+| 重启 | `docker compose restart` |
+| 升级到新镜像 | `docker compose pull && docker compose up -d` |
+| 停止（保留数据） | `docker compose down` |
+| 停止并删数据 | `docker compose down -v` |
+| 健康检查 | `curl http://127.0.0.1:7023/health` |
+
+镜像内置了 `HEALTHCHECK`（`GET /health`），`docker ps` 里会显示 healthy，
+compose 不需要重复声明。
+
+### 备份与恢复
+
+容器以 uid 10001 运行，卷根目录属主是 root，所以备份要加 `--user root`：
+
+```bash
+# 备份到当前目录的 lumitv-data.tgz
+docker run --rm --user root --entrypoint tar \
+  -v lumitv-data:/d -v "$PWD":/b \
+  ghcr.io/m17y/lumitv-web:latest czf /b/lumitv-data.tgz -C /d .
+
+# 恢复
+docker run --rm --user root --entrypoint tar \
+  -v lumitv-data:/d -v "$PWD":/b \
+  ghcr.io/m17y/lumitv-web:latest xzf /b/lumitv-data.tgz -C /d
+```
+
+卷里是 `compat.json`（原版 9 张表 JSON 化）和 `db.json`，纯文件，直接拷也行。
+
+### 体积
+
+`latest` 约 1.01 GB。构成：`node:20-bookworm-slim` 基础层、`python3`、`ffmpeg`（媒体转封装要用）、
+前端产物 `public/` + `public-lite/`。
+
+想瘦身可以换 Alpine 基础镜像，**实测 446 MB**（ffmpeg 和 python3 占大头，不是只换基础镜像就能到 100 MB）。
+Dockerfile 要一起改，不只是换 `FROM`：
+
+```dockerfile
+FROM node:20-alpine
+RUN apk add --no-cache python3 ffmpeg ca-certificates tzdata
+
+# 建用户也要换：Alpine 没有 useradd
+RUN mkdir -p /app/data \
+ && addgroup -g 10001 -S lumitv \
+ && adduser -u 10001 -S -D -G lumitv -h /app -s /sbin/nologin lumitv \
+ && chown -R lumitv:lumitv /app
+```
+
+换完实测 `/health`、原版 UI、`/lite`、`/admin/security` 都正常，容器内 `python3 3.12` / `ffmpeg 8.0` 可用。
+
+### 从源码构建（镜像没发布 / 离线）
+
+```bash
+# 1) 注释掉 compose 里的 image: 行
+# 2) 取消 build: 两行注释
+# 3) 构建启动
+docker compose up -d --build
+```
+
+或者直接：
+
+```bash
+docker build -t lumitv/server:local server
+docker run -d -p 7023:7023 -v lumitv-data:/app/data lumitv/server:local
+```
+
+### 和方式 B 互切
+
+Docker 和宿主机原生跑用的是同一份数据格式（卷 ↔ `./data` 目录），可以来回切，
+但同一时间只能有一个占 7023 端口：
+
+```bash
+./scripts/serve.sh stop        # 停掉原生
+docker compose up -d           # 起容器
+```
+
+要把宿主机 `./data` 的数据交给容器，先起一个临时容器拷进去：
+
+```bash
+docker run --rm --user root \
+  -v "$PWD/data:/src:ro" -v lumitv-data:/dst \
+  --entrypoint sh ghcr.io/m17y/lumitv-web:latest \
+  -c 'cp -a /src/. /dst/ && chown -R 10001:10001 /dst'
+```
 
 ## 方式 B：宿主机原生跑（不用 Docker）
 
