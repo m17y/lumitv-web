@@ -622,46 +622,52 @@ on('GET', /^\/api\/(quark-uc-qr|uc-token-qr|ali-qr|ali-open-qr|baidu-qr)\/status
 // ---------------- TVBox / UZ / CatVod ----------------
 
 on('GET', /^\/api\/tvbox\/subscription$/, async (req, res, url) => {
-  if (!url.searchParams.get('token')) throw new ApiError(401, '缺少访问令牌');
+  requireTvboxToken(url);
   const { tvboxSubscription } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(tvboxSubscription(url, req)));
   return true;
 });
 on('GET', /^\/api\/uz\/subscription$/, async (req, res, url) => {
-  if (!url.searchParams.get('token')) throw new ApiError(401, '缺少访问令牌');
+  requireTvboxToken(url);
   const { uzSubscription } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify(uzSubscription(url, req)));
   return true;
 });
 on('GET', /^\/api\/(tvbox|uz)\/iptv\/([^/]+)\/([^/]+)\.m3u$/, async (req, res, url, p) => {
+  if (p[0] === 'tvbox') requireTvboxToken(url);
   const { customM3U } = await import('./subscription.js');
   const content = await customM3U(p[1]);
   res.writeHead(200, { 'content-type': 'audio/x-mpegurl; charset=utf-8' });
   res.end(content);
   return true;
 });
-on('GET', /^\/api\/(tvbox|uz)\/live-rooms\.m3u$/, async (req, res) => {
+on('GET', /^\/api\/(tvbox|uz)\/live-rooms\.m3u$/, async (req, res, url, p) => {
+  if (p[0] === 'tvbox') requireTvboxToken(url);
   const { liveRoomsM3U } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'audio/x-mpegurl; charset=utf-8' });
   res.end(await liveRoomsM3U());
   return true;
 });
-on('GET', /^\/api\/(tvbox|uz)\/site\/([^/]+)$/, async (req, res, url, p) => {
+on('GET', /^\/api\/(tvbox|uz)\/site\/([^/]+)\/?$/, async (req, res, url, p) => {
+  requireTvboxToken(url);
   const { siteContent } = await import('./subscription.js');
-  const body = await siteContent(p[1]);
-  res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
-  res.end(body);
+  // 原版这里是 JSON（TVBox 站点代理），不是 JS
+  const body = await siteContent(p[1], url);
+  res.writeHead(200, { 'content-type': 'application/json; charset=utf-8' });
+  res.end(JSON.stringify(body));
   return true;
 });
-on('GET', /^\/api\/tvbox\/drive\/([^/]+)$/, async (req, res) => {
+on('GET', /^\/api\/tvbox\/drive\/([^/]+)$/, async (req, res, url) => {
+  requireTvboxToken(url);
   const { driveJS } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
   res.end(driveJS());
   return true;
 });
-on('GET', /^\/api\/js\/drive\/([^/]+)$/, async (req, res) => {
+on('GET', /^\/api\/js\/drive\/([^/]+)$/, async (req, res, url) => {
+  requireTvboxToken(url);
   const { driveJS } = await import('./subscription.js');
   res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8' });
   res.end(driveJS());
@@ -717,10 +723,26 @@ const PUBLIC_PREFIXES = [
   '/api/drive/proxy-download',
   '/api/torrent/',
   '/api/catvod-api/',
-  '/api/uz/'
+  '/api/uz/',
+  // 原版 /api/tvbox/* 不走 Bearer，改为路由内校验 ?token=（TVBox APK 只带 token）
+  '/api/tvbox/'
 ];
 
 const PUBLIC_RE = /^\/api\/(quark-uc-qr|uc-token-qr|ali-qr|ali-open-qr|baidu-qr)\//;
+
+/**
+ * TVBox / UZ 的 ?token= 校验（原版语义）：
+ * - 缺失或空串 -> 401 缺少访问令牌
+ * - 与 tvbox_token 设置不一致 -> 401 访问令牌无效
+ * APK 端只会带这个 token，不会带 Bearer。
+ */
+function requireTvboxToken(url) {
+  const given = url.searchParams.get('token');
+  if (!given) throw new ApiError(401, '缺少访问令牌');
+  const expected = getSetting('tvbox_token', '');
+  if (!expected || given !== expected) throw new ApiError(401, '访问令牌无效');
+  return given;
+}
 
 function isPublic(pathname) {
   if (PUBLIC_RE.test(pathname)) return true;

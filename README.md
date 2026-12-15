@@ -269,6 +269,41 @@ LumiTV Ink 的调色板变量随主题一起下发（`applyTheme` 把变量写�
 已有密码且开启时，改密/关闭必须带 `currentPassword` 或有效 Bearer token，否则 401——
 否则局域网里任何人都能把密码改掉。
 
+### TVBox / UZ 订阅（APK 端）
+
+订阅地址在管理后台「设置 → TVBox 订阅令牌」里生成，形如：
+
+```
+http://<你的域名或IP>:7023/api/tvbox/subscription?token=<tvbox_token>
+```
+
+这条链路**只认 `?token=`，不认 Bearer**——APK 端不会带 Authorization 头。
+鉴权语义与原版一致：
+
+| 情况 | 响应 |
+|---|---|
+| 不带 / 空的 token | `401 缺少访问令牌` |
+| token 与设置不一致 | `401 访问令牌无效` |
+| 正确 | `200`，返回 `{lives, parses, sites, spider}` |
+
+`sites` 里每个采集站是 `type: 4`，`api` 指向 `…/api/tvbox/site/<站点id>/?token=…`。
+那个地址是 TVBox 格式的采集站代理：
+
+| 请求 | 返回 |
+|---|---|
+| 无参数 / `t=` / `pg=` | `{class, list}`（**忽略 `t`**，只认 `pg`，与原版一致） |
+| `wd=<关键词>` | `{list, pagecount, total}` |
+| `ac=detail&ids=<id>` | `{list}` |
+
+`spider` 指向 `/Omnibox.jar;md5;<常量>`，jar 与原版逐字节相同。
+
+网盘相关站点（移动云盘、综合网盘、网盘推送）按需求不输出。
+
+对拍脚本（覆盖上面全部路径，含 token 语义）：
+
+```bash
+python3 server/test/tvbox-check.py     # cases=13 mismatches=0
+```
 ## 接口契约
 
 复刻层按原版镜像的实测行为实现，几个容易踩的点：
