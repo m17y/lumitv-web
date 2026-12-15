@@ -60,4 +60,6 @@ services:
         max-file: "3"
 
 volumes:
+  # 固定卷名（不随 compose 项目名前缀变），这样 docker run 和 compose 能共用同一份数据
   lumitv-data:
+    name: lumitv-data

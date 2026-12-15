@@ -28,7 +28,8 @@ export function goJsonError(text, err) {
 export const SUPPORTED_TYPE = 2;
 
 /** 采集站响应的短 TTL 缓存：原版每次导航都打上游，这里只做本地加速，不改契约 */
-const CACHE_TTL = Number(process.env.CMS_CACHE_TTL || 30000);
+// 默认不缓存：原版每次都打上游，缓存会在上游抖动时造成行为差异
+const CACHE_TTL = Number(process.env.CMS_CACHE_TTL || 0);
 const cache = new Map();
 
 function cacheGet(key) {
