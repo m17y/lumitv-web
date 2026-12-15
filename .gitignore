@@ -6,3 +6,5 @@ data/*.sqlite
 __pycache__/
 .preview/
 .oracle/
+data/compat.json
+data/db.json

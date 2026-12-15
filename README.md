@@ -84,6 +84,17 @@ curl -X POST http://127.0.0.1:7023/api/settings/security \
 
 原生跑和 Docker 跑共用同一份数据格式，直接拷 data/ 目录即可迁移。
 
+## 主题
+
+主 UI 的主题列表与原版一致：**7 个内置主题一个没动**（Amber Minimal / Amethyst Haze / Candyland /
+Northern Lights / Ocean Breeze / Sunset Horizon / Violet Bloom），默认仍是原版的 Ocean Breeze，
+主题切换存在 `theme_settings` 这个设置项里。
+
+额外多出一个 **LumiTV Ink**（黑白单色），在「设置 → 主题颜色」里手动选；它的调色板变量随主题一起下发，
+所以只在选中时生效，不会污染其他主题。
+
+/lite 是完全独立的单色前端（public-lite），与上面的主题系统无关。
+
 ## 接口契约
 
 复刻层按原版镜像的实测行为实现，几个容易踩的点：
