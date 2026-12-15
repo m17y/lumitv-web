@@ -47,7 +47,9 @@ python3 scripts/seed-omnibox.py http://127.0.0.1:7023 '<ADMIN_TOKEN>'
 
 `.github/workflows/docker-publish.yml` 在推 `main` / 打 `v*` tag 时构建多架构镜像并推到
 `ghcr.io/m17y/lumitv-web`：`latest`、分支名、`sha-xxxxxxx`、语义化版本标签各一份。
-首次发布后，若包是私有的，拉取前先登录（或把包设为 public）：
+当前已发布 **linux/amd64 + linux/arm64**，包是 public，可以直接 `docker pull`，不用登录。
+
+以后若把包改成私有，拉取前先登录：
 
 ```bash
 echo $GITHUB_PAT | docker login ghcr.io -u <你的GitHub用户名> --password-stdin
