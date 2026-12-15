@@ -102,6 +102,16 @@ server.listen(config.port, config.host, () => {
   const shownHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
   log.info(`${config.siteName} 已启动 → http://${shownHost}:${config.port}`);
   log.info(`接口模式：${COMPAT ? '原版兼容（/api/*）' : '自带'}；数据目录 ${config.dataDir}`);
+
+  // 首次启动写入默认影视站资源（只做一次，之后由用户自己管）
+  if (COMPAT) {
+    import('./compat/seed.js')
+      .then(({ ensureDefaultSites }) => {
+        const added = ensureDefaultSites();
+        if (added > 0) log.info(`已添加 ${added} 个默认影视站资源`);
+      })
+      .catch((err) => log.error('默认资源播种失败:', err?.message || err));
+  }
   checkDataDirWritable();
 });
 

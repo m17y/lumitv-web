@@ -269,6 +269,26 @@ LumiTV Ink 的调色板变量随主题一起下发（`applyTheme` 把变量写�
 已有密码且开启时，改密/关闭必须带 `currentPassword` 或有效 Bearer token，否则 401——
 否则局域网里任何人都能把密码改掉。
 
+### 默认影视站资源
+
+首次启动会自动写入 9 个公开的苹果CMS（MacCMS V10）采集接口，都是 2026-12 实测可用的：
+
+| 站点 | 接口 |
+|---|---|
+| 金鹰资源 | `https://jyzyapi.com/api.php/provide/vod/` |
+| 红牛资源 | `https://www.hongniuzy2.com/api.php/provide/vod/` |
+| 天涯资源 | `https://tyyszy.com/api.php/provide/vod/` |
+| 最大资源 | `https://api.zuidapi.com/api.php/provide/vod/` |
+| 魔都资源 | `https://www.mdzyapi.com/api.php/provide/vod/` |
+| 360资源 | `https://360zy.com/api.php/provide/vod/` |
+| 光速资源 | `https://api.guangsuapi.com/api.php/provide/vod/` |
+| 闪电资源 | `https://sdzyapi.com/api.php/provide/vod/` |
+| 豪华资源 | `https://hhzyapi.com/api.php/provide/vod/` |
+
+播种只在**第一次**启动时执行一次，之后完全由你自己管——删光了也不会被塞回来。
+想重新播种，把 `data/compat.json` 里 `key` 为 `defaults_seeded` 的那条设置删掉，重启即可。
+
+这些是第三方公开接口，可用性不受本项目控制，挂了在后台「影视站」里删掉或换掉就行。
 ### TVBox / UZ 订阅（APK 端）
 
 订阅地址在管理后台「设置 → TVBox 订阅令牌」里生成，形如：
