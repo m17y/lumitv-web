@@ -1,4 +1,5 @@
 import { newId, nowIso, rows, insert, getSetting, setSetting } from './store.js';
+import { setPassword, SECURITY_KEY } from './auth.js';
 
 /**
  * 首次启动播种的默认影视站资源。
@@ -56,4 +57,26 @@ export function ensureDefaultSites() {
 
   setSetting(SEEDED_FLAG, '1');
   return added;
+}
+
+/**
+ * 全新安装的引导口令。
+ *
+ * 兼容模式（/api/*）下登录用的是安全密码，而启动时打印的「管理口令」是自带模式
+ * 的会话令牌，两者不是一回事——直接照抄会得到「安全密码未设置，请先设置密码」。
+ * 这里把 ADMIN_TOKEN 或已生成的管理口令直接落成安全密码，让打印出来的口令真能用。
+ *
+ * 只在「还没有密码」时执行，绝不覆盖用户已设的密码。
+ * @returns {boolean} 是否写入了密码
+ */
+export function ensureInitialPassword(token) {
+  if (getSetting(SECURITY_KEY, '')) return false;
+  const pw = String(token || '').trim();
+  if (pw.length < 6) return false;
+  try {
+    setPassword(pw);
+    return true;
+  } catch {
+    return false;
+  }
 }

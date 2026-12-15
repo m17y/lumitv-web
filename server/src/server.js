@@ -106,7 +106,11 @@ server.listen(config.port, config.host, () => {
   // 首次启动写入默认影视站资源（只做一次，之后由用户自己管）
   if (COMPAT) {
     import('./compat/seed.js')
-      .then(({ ensureDefaultSites }) => {
+      .then(({ ensureDefaultSites, ensureInitialPassword }) => {
+        // 把启动时打印的管理口令落成安全密码，避免「口令印出来却登录不了」
+        if (ensureInitialPassword(config.adminToken)) {
+          log.info('已将管理口令设为初始访问密码（可在 /admin/security 修改）');
+        }
         const added = ensureDefaultSites();
         if (added > 0) log.info(`已添加 ${added} 个默认影视站资源`);
       })

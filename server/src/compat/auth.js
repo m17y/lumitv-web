@@ -3,7 +3,7 @@ import { ApiError } from './envelope.js';
 import { getSetting, setSetting } from './store.js';
 import * as jwt from './jwt.js';
 
-const SECURITY_KEY = 'security_settings';
+export const SECURITY_KEY = 'security_settings';
 
 /** 原版把密码 hash 塞进 setting.security_settings(JSON)。这里用 scrypt，语义一致：只判断对错。 */
 

@@ -13,7 +13,7 @@ fs.mkdirSync(dataDir, { recursive: true });
 export const config = {
   port: Number(process.env.PORT || 7023),
   host: process.env.HOST || '0.0.0.0',
-  siteName: process.env.SITE_NAME || 'OmniBox',
+  siteName: process.env.SITE_NAME || 'LumiTV',
   dataDir,
 
   // 管理口令：留空首次启动自动生成

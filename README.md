@@ -269,6 +269,31 @@ LumiTV Ink 的调色板变量随主题一起下发（`applyTheme` 把变量写�
 已有密码且开启时，改密/关闭必须带 `currentPassword` 或有效 Bearer token，否则 401——
 否则局域网里任何人都能把密码改掉。
 
+### 首次启动的访问密码
+
+全新安装（数据目录为空）时，服务会自动生成一个管理口令打印在日志里：
+
+```
+  ★ 已生成管理口令：xxxxxxxxxxx
+```
+
+同时这个口令会被**直接设为初始访问密码**，所以可以立刻用它登录：
+
+```bash
+curl -X POST http://127.0.0.1:7023/api/auth/login \
+  -H 'content-type: application/json' \
+  -d '{"password":"日志里的那个口令"}'
+```
+
+想自己指定，启动时传环境变量即可（`docker-compose.yml` 里已有 `ADMIN_TOKEN` 一行）：
+
+```yaml
+environment:
+  ADMIN_TOKEN: 你的密码
+```
+
+登录后到 `/admin/security` 修改密码，或关闭访问密码。**已有的密码不会被覆盖**——
+只有「还没设过密码」时才会写入。
 ### 默认影视站资源
 
 首次启动会自动写入 9 个公开的苹果CMS（MacCMS V10）采集接口，都是 2026-12 实测可用的：
