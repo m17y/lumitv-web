@@ -32,11 +32,16 @@ LumiTV（流萤）Web 端：影视聚合 + 管理后台。
 ## 部署
 
 ```bash
-cp .env.example .env                              # 填 ADMIN_TOKEN，按需改端口
-mkdir -p data && sudo chown -R 10001:10001 data   # Linux 必做（容器内 uid 10001）；macOS 可跳过
-docker compose pull && docker compose up -d
+cp .env.example .env          # 填 ADMIN_TOKEN，按需改端口
+docker compose pull
+docker compose up -d
 docker compose logs -f lumitv
 ```
+
+默认用命名卷 `lumitv-data` 存数据，不用管权限。想直接读宿主机上的数据文件，
+把 compose 里的 `lumitv-data:/app/data` 换成 `./data:/app/data`，并先
+`sudo chown -R 10001:10001 ./data`（容器内以 uid 10001 运行）。
+目录不可写时服务端会在启动日志里直接提示，不会静默丢数据。
 
 打开：
 
