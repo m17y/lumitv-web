@@ -1,4 +1,4 @@
-import { ApiError, ok, fail, readBody, paginate, send } from './envelope.js';
+import { ApiError, ok, fail, readBody, assertJsonBody, paginate, send } from './envelope.js';
 import * as auth from './auth.js';
 import * as store from './store.js';
 import { newId, nowIso, toCamel, rows, findById, insert, remove, save, getSetting, setSetting } from './store.js';
@@ -8,6 +8,7 @@ import * as live from './routes/live.js';
 import * as user from './routes/user.js';
 import * as misc from './routes/misc.js';
 import * as cproxy from './proxy.js';
+import { tmdbEnabled, tmdbSearch, tmdbDetail } from '../providers/tmdb.js';
 import { config } from '../config.js';
 
 /**
@@ -23,6 +24,50 @@ function on(method, pattern, handler, opts = {}) {
 
 function ids(body) {
   return (body.ids || []).map(String);
+}
+
+/**
+ * 原版各 handler 的 body 绑定措辞（实测自 v1.4.4）。
+ * 空 body / 非法 JSON 一律先 400，措辞按模块区分；%s 处填 Go 解码器错误。
+ */
+const BODY_GUARDS = [
+  ['POST', /^\/api\/auth\/login$/, '请求参数错误'],
+  ['POST', /^\/api\/settings\/security$/, '请求参数错误'],
+  ['POST', /^\/api\/settings\/tvbox-token$/, '请求参数无效'],
+  ['POST', /^\/api\/setting\//, '请求参数无效'],
+  ['POST', /^\/api\/site$/, '请求参数无效'],
+  ['PUT', /^\/api\/site(\/|$)/, '请求参数无效'],
+  ['POST', /^\/api\/iptv$/, '参数格式错误'],
+  ['PUT', /^\/api\/iptv(\/|$)/, '参数格式错误'],
+  ['PUT', /^\/api\/analyze(\/|$)/, '参数格式错误'],
+  ['POST', /^\/api\/live-room(\/|$)/, '参数错误'],
+  ['PUT', /^\/api\/live-room(\/|$)/, '参数错误'],
+  ['PUT', /^\/api\/favorite(\/|$)/, '参数格式错误'],
+  ['POST', /^\/api\/play-history$/, '参数错误: %s'],
+  ['PUT', /^\/api\/play-history(\/|$)/, '参数错误: %s'],
+  ['POST', /^\/api\/pancheck(\/|$)/, '请求参数无效: %s'],
+  ['PUT', /^\/api\/pancheck(\/|$)/, '请求参数无效: %s'],
+  ['POST', /^\/api\/cloud-drive(\/|$)/, '请求参数错误: %s'],
+  ['PUT', /^\/api\/cloud-drive(\/|$)/, '请求参数错误: %s'],
+  ['POST', /^\/api\/cloud-auth$/, '请求参数错误'],
+  ['PUT', /^\/api\/cloud-auth$/, '请求参数错误'],
+  ['PUT', /^\/api\/ai-model$/, '请求参数格式错误'],
+  ['PUT', /^\/api\/network-proxy$/, '请求参数格式错误'],
+  ['POST', /^\/api\/danmu\/match$/, '请求参数错误'],
+  ['PUT', /^\/api\/drive-manage(\/|$)/, '参数格式错误'],
+  ['POST', /^\/api\/drive-manage\/active$/, '参数错误'],
+  ['POST', /^\/api\/proxy\/tencent-sug$/, 'Invalid request body: %s']
+];
+
+/** 这些路径不绑定 body（生成类/健康检查/扫码初始化） */
+const BODY_GUARD_SKIP = [/\/generate$/, /\/health$/, /\/initialize$/, /\/default$/];
+
+function bodyGuardFor(method, pathname) {
+  if (BODY_GUARD_SKIP.some((re) => re.test(pathname))) return null;
+  for (const [m, re, template] of BODY_GUARDS) {
+    if (m === method && re.test(pathname)) return template;
+  }
+  return null;
 }
 
 // ---------------- 鉴权 / 安全 ----------------
@@ -155,7 +200,7 @@ on('POST', /^\/api\/site\/([^/]+)\/default$/, async (req, res, url, p) => {
 on('DELETE', /^\/api\/site$/, async (req, res, url) => {
   const body = await readBody(req).catch(() => ({}));
   const list = (body.ids || []).map(String);
-  if (!list.length) throw new ApiError(400, '参数错误');
+  if (!list.length) throw new ApiError(400, 'ids必须为非空数组');
   remove('site', list);
   return ok(res, null, '删除成功');
 });
@@ -180,6 +225,7 @@ on('POST', /^\/api\/iptv$/, async (req, res) => ok(res, iptv.create(await readBo
 on('PUT', /^\/api\/iptv\/([^/]+)$/, async (req, res, url, p) => ok(res, iptv.update(p[0], await readBody(req)), '更新IPTV成功'));
 on('DELETE', /^\/api\/iptv$/, async (req, res) => {
   const body = await readBody(req).catch(() => ({}));
+  if (!ids(body).length) throw new ApiError(400, 'ids必须为非空数组');
   return ok(res, { deleted: iptv.removeByIds(ids(body)) }, '删除IPTV成功');
 });
 on('POST', /^\/api\/iptv\/active$/, async (req, res) => {
@@ -294,6 +340,7 @@ on('DELETE', /^\/api\/favorite\/([^/]+)$/, async (req, res, url, p) => {
 });
 on('DELETE', /^\/api\/favorite$/, async (req, res) => {
   const body = await readBody(req).catch(() => ({}));
+  if (!ids(body).length) throw new ApiError(400, '缺少必要参数');
   return ok(res, { deleted: user.favoriteBatchRemove(ids(body)) }, '批量移除收藏成功');
 });
 
@@ -329,6 +376,7 @@ on('POST', /^\/api\/analyze$/, async (req, res) => ok(res, misc.analyzeCreate(aw
 on('PUT', /^\/api\/analyze\/([^/]+)$/, async (req, res, url, p) => ok(res, misc.analyzeUpdate(p[0], await readBody(req)), '更新成功'));
 on('DELETE', /^\/api\/analyze$/, async (req, res) => {
   const body = await readBody(req).catch(() => ({}));
+  if (!ids(body).length) throw new ApiError(400, 'ids必须为非空数组');
   return ok(res, { deleted: misc.analyzeDelete(ids(body)) }, '删除成功');
 });
 on('POST', /^\/api\/analyze\/active$/, async (req, res) => {
@@ -359,6 +407,7 @@ on('POST', /^\/api\/drive-manage\/batch$/, async (req, res) => {
 on('PUT', /^\/api\/drive-manage\/([^/]+)$/, async (req, res, url, p) => driveOk(res, misc.driveManageUpdate(p[0], await readBody(req))));
 on('DELETE', /^\/api\/drive-manage$/, async (req, res) => {
   const body = await readBody(req).catch(() => ({}));
+  if (!ids(body).length) throw new ApiError(400, 'ids必须为非空数组');
   return driveOk(res, { deleted: misc.driveManageDelete(ids(body)) });
 });
 on('POST', /^\/api\/drive-manage\/active$/, async (req, res) => {
@@ -387,6 +436,7 @@ on('POST', /^\/api\/pancheck\/test$/, async (req, res) => ok(res, { ok: false, m
 
 on('GET', /^\/api\/tmdb\/config$/, async (req, res) => ok(res, misc.tmdbConfig(), 'TMDB配置获取成功'));
 on('GET', /^\/api\/tmdb\/search\/(movie|tv)$/, async (req, res, url, p) => {
+  if (!tmdbEnabled()) throw new ApiError(400, 'TMDB API密钥未配置');
   const q = url.searchParams.get('query') || url.searchParams.get('q') || '';
   if (!q) throw new ApiError(400, '缺少查询参数');
   const page = Number(url.searchParams.get('page') || 1) || 1;
@@ -398,10 +448,18 @@ on('GET', /^\/api\/tmdb\/search\/(movie|tv)$/, async (req, res, url, p) => {
   return ok(res, { page, total_pages: 1, total_results: results.length, results }, p[0] === 'movie' ? '搜索电影成功' : '搜索电视剧成功');
 });
 on('GET', /^\/api\/tmdb\/(movie|tv)\/([^/]+)$/, async (req, res, url, p) => {
-  return ok(res, await tmdbDetail(p[1], p[0]), '获取成功');
+  if (!tmdbEnabled()) throw new ApiError(400, 'TMDB API密钥未配置');
+  return ok(res, await tmdbDetail(p[0], p[1]), '获取成功');
 });
 on('GET', /^\/api\/tmdb\/(movie|tv)\/([^/]+)\/credits$/, async (req, res, url, p) => {
-  return ok(res, { id: Number(p[1]), cast: [] }, p[0] === 'movie' ? '获取电影演员信息成功' : '获取电视剧演员信息成功');
+  const label = p[0] === 'movie' ? '电影' : '电视剧';
+  if (!tmdbEnabled()) throw new ApiError(500, '获取' + label + '演员信息失败');
+  try {
+    const detail = await tmdbDetail(p[0], p[1]);
+    return ok(res, { id: Number(p[1]), cast: (detail && detail.credits && detail.credits.cast) || [] }, '获取' + label + '演员信息成功');
+  } catch {
+    throw new ApiError(500, '获取' + label + '演员信息失败');
+  }
 });
 
 // ---------------- 豆瓣 ----------------
@@ -604,6 +662,8 @@ export async function handleCompat(req, res, url) {
     if (!m) continue;
     try {
       if (route.auth && !isPublic(url.pathname)) auth.requireAuth(req);
+            const guard = bodyGuardFor(req.method, url.pathname);
+      if (guard) await assertJsonBody(req, guard);
       await route.handler(req, res, url, m.slice(1));
       return true;
     } catch (err) {
