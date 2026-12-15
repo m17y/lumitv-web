@@ -1,4 +1,7 @@
 main
 data/*.sqlite
+.env
 *.bak
 .DS_Store
+__pycache__/
+.preview/

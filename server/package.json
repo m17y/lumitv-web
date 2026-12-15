@@ -1,0 +1,16 @@
+{
+  "name": "lumitv-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "LumiTV Web 服务端：OmniBox 完整复刻（源码全开）+ LumiTV Ink 前端",
+  "engines": {
+    "node": ">=20.11"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "vendor": "node scripts/vendor.mjs"
+  },
+  "license": "MIT"
+}

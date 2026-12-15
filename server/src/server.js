@@ -1,0 +1,80 @@
+import http from 'node:http';
+import { config, applySettings } from './config.js';
+import { db } from './lib/db.js';
+import { ensureAdminToken } from './lib/auth.js';
+import { handleApi } from './routes/api.js';
+import { handleProxy } from './routes/proxy.js';
+import { serveStatic } from './lib/static.js';
+import { log } from './lib/log.js';
+
+applySettings(db.settings);
+ensureAdminToken();
+
+function sendJson(res, status, payload) {
+  const body = JSON.stringify(payload);
+  res.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'content-length': Buffer.byteLength(body)
+  });
+  res.end(body);
+}
+
+const server = http.createServer(async (req, res) => {
+  let url;
+  try {
+    url = new URL(req.url, `http://${req.headers.host || '127.0.0.1'}`);
+  } catch {
+    return sendJson(res, 400, { error: '非法请求地址' });
+  }
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, {
+      'access-control-allow-origin': req.headers.origin || '*',
+      'access-control-allow-methods': 'GET,POST,PATCH,DELETE,OPTIONS',
+      'access-control-allow-headers': 'content-type',
+      'access-control-allow-credentials': 'true'
+    });
+    res.end();
+    return;
+  }
+
+  try {
+    if (url.pathname === '/api/proxy') {
+      await handleProxy(req, res, url);
+      return;
+    }
+    if (url.pathname.startsWith('/api/')) {
+      const handled = await handleApi(req, res, url);
+      if (!handled) sendJson(res, 404, { error: '接口不存在' });
+      return;
+    }
+    serveStatic(req, res, url.pathname);
+  } catch (err) {
+    log.error(`处理请求失败 ${req.method} ${url.pathname}:`, err?.stack || err?.message || err);
+    if (!res.headersSent) sendJson(res, 500, { error: '服务器内部错误' });
+    else res.end();
+  }
+});
+
+server.on('clientError', (err, socket) => {
+  if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\n\r\n');
+  log.debug('clientError:', err.message);
+});
+
+server.listen(config.port, config.host, () => {
+  const shownHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
+  log.info(`${config.siteName} 已启动 → http://${shownHost}:${config.port}`);
+  log.info(`数据目录：${config.dataDir}（源 ${db.sources.length} 个 / 直播源 ${db.liveSources.length} 个）`);
+});
+
+function shutdown(signal) {
+  log.info(`收到 ${signal}，正在退出…`);
+  db.flush();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 3000).unref();
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'));
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('unhandledRejection', (reason) => log.error('未处理的 Promise 拒绝:', reason));
+process.on('uncaughtException', (err) => log.error('未捕获异常:', err));
