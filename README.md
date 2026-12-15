@@ -86,14 +86,19 @@ curl -X POST http://127.0.0.1:7023/api/settings/security \
 
 ## 主题
 
-主 UI 的主题列表与原版一致：**7 个内置主题一个没动**（Amber Minimal / Amethyst Haze / Candyland /
-Northern Lights / Ocean Breeze / Sunset Horizon / Violet Bloom），默认仍是原版的 Ocean Breeze，
-主题切换存在 `theme_settings` 这个设置项里。
+主 UI 默认使用 **LumiTV Ink（黑白单色）**，主题列表里其余 7 个是原版内置主题
+（Amber Minimal / Amethyst Haze / Candyland / Northern Lights / Ocean Breeze / Sunset Horizon / Violet Bloom），
+可在「设置 → 主题颜色」随时切回去。
 
-额外多出一个 **LumiTV Ink**（黑白单色），在「设置 → 主题颜色」里手动选；它的调色板变量随主题一起下发，
-所以只在选中时生效，不会污染其他主题。
+默认值落在两处，改主题时两边都要动：
 
-/lite 是完全独立的单色前端（public-lite），与上面的主题系统无关。
+- `public/assets/index-lumitv2.js` 里 `getThemeSettings()` 的 fallback：`colorScheme:"lumi-ink"`
+- 数据库 `setting.theme_settings` 的存量值（老数据不会自动跟随 fallback）
+
+LumiTV Ink 的调色板变量随主题一起下发（`applyTheme` 把变量写到 `:root` 内联样式），
+所以只在选中时生效，不会污染其他主题；CSS 文件与原版镜像逐字节一致。
+
+/lite 是独立的单色前端（public-lite），和这套主题系统无关。
 
 ## 接口契约
 
