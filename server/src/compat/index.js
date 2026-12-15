@@ -299,9 +299,9 @@ on('DELETE', /^\/api\/favorite$/, async (req, res) => {
 
 // ---------------- play-history ----------------
 
-on('GET', /^\/api\/play-history$/, async (req, res) => ok(res, user.historyList(), '获取播放历史成功'));
+on('GET', /^\/api\/play-history$/, async (req, res, url) => ok(res, user.historyList(url), '获取播放历史成功'));
 on('GET', /^\/api\/play-history\/video$/, async (req, res, url) => ok(res, user.historyVideo(url), '获取播放历史成功'));
-on('GET', /^\/api\/play-history\/following$/, async (req, res) => ok(res, user.followingList(), '获取加追列表成功'));
+on('GET', /^\/api\/play-history\/following$/, async (req, res, url) => ok(res, user.followingList(url), '获取加追列表成功'));
 on('GET', /^\/api\/play-history\/progress$/, async (req, res, url) => {
   const data = user.historyProgressGet(url);
   if (data.notFound) return ok(res, null, '未找到播放记录');
