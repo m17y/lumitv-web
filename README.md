@@ -29,7 +29,7 @@ LumiTV（流萤）Web 端：影视聚合 + 管理后台。
 | 数据 | `./data/compat.json`（原版 JSON 化的 9 张表） |
 | `static/` | 原版前端产物的存档副本，`server/public/` 与之同源 |
 
-## 部署
+## 方式 A：Docker 部署
 
 ```bash
 cp .env.example .env          # 填 ADMIN_TOKEN，按需改端口
@@ -56,6 +56,33 @@ curl -X POST http://127.0.0.1:7023/api/settings/security \
 ```
 
 （口令至少 6 位；重设口令会让已签发的 token 全部失效，这是原版行为。）
+
+## 方式 B：宿主机原生跑（不用 Docker）
+
+服务端零依赖（只用 Node 内置模块），装了 Node >= 20.11 就能直接跑：
+
+```bash
+./scripts/serve.sh start      # 后台启动，日志 logs/lumitv.log
+./scripts/serve.sh status     # 看 PID、本机与局域网地址
+./scripts/serve.sh logs       # tail 日志
+./scripts/serve.sh restart
+./scripts/serve.sh stop
+```
+
+默认监听 0.0.0.0:7023，数据在 ./data（compat.json + db.json），
+可用 .env 或环境变量覆盖：LUMITV_PORT、LUMITV_HOST、DATA_DIR、SITE_NAME。
+
+需要登录自启、崩溃自动拉起，装成 launchd 服务：
+
+```bash
+./scripts/install-service.sh            # 写入 ~/Library/LaunchAgents/com.lumitv.web.plist
+./scripts/install-service.sh --remove   # 卸载
+```
+
+> launchd 不读 shell 的 PATH，脚本会把当前 node 的绝对路径写进 plist；
+> 用 nvm 换 Node 版本后重跑一次 install-service.sh 即可。
+
+原生跑和 Docker 跑共用同一份数据格式，直接拷 data/ 目录即可迁移。
 
 ## 接口契约
 
