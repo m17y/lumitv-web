@@ -10,6 +10,7 @@ import { db } from './lib/db.js';
 import { ensureAdminToken } from './lib/auth.js';
 import { handleApi } from './routes/api.js';
 import { handleProxy } from './routes/proxy.js';
+import { serveSecurityPage } from './routes/security-page.js';
 import { handleCompat } from './compat/index.js';
 import { syncLegacyFromCompat } from './compat/lite-sync.js';
 import { serveStatic } from './lib/static.js';
@@ -64,6 +65,10 @@ const server = http.createServer(async (req, res) => {
       const handled = await handleApi(req, res, url);
       if (!handled) sendJson(res, 404, { code: 404, message: '接口不存在', data: null, success: false });
       return;
+    }
+    // 自建的安全设置页（改密码 / 开关访问密码），不走 React 前端
+    if (url.pathname === '/admin/security' || url.pathname === '/admin/security/') {
+      return serveSecurityPage(req, res);
     }
     serveStatic(req, res, url.pathname);
   } catch (err) {

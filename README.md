@@ -100,6 +100,34 @@ LumiTV Ink 的调色板变量随主题一起下发（`applyTheme` 把变量写�
 
 /lite 是独立的单色前端（public-lite），和这套主题系统无关。
 
+### 访问密码：改密 / 开关
+
+浏览器打开 `/admin/security`（登录后也可直接访问，纯 HTML 页面，不依赖前端构建产物）：
+
+- 切换「开启 / 关闭访问密码」
+- 修改访问密码（至少 6 位）
+
+关闭后所有用户直接进站，不需要口令；密码仍保留在库里，随时可以再打开。
+服务器上没有浏览器时用命令行：
+
+```bash
+./scripts/passwd.sh status                 # 看开关状态
+./scripts/passwd.sh off 当前密码            # 关闭访问密码
+./scripts/passwd.sh on                     # 再次开启
+./scripts/passwd.sh set 新密码 当前密码      # 改密码（首次设置省略当前密码）
+```
+
+接口层：`POST /api/settings/security`
+
+| 请求体 | 作用 |
+|---|---|
+| `{"password":"新口令"}` | 设置/修改密码并开启（原版行为） |
+| `{"enabled":false}` | 关闭访问密码 |
+| `{"enabled":true}` | 打开（要求已有密码或同时给 `password`） |
+
+已有密码且开启时，改密/关闭必须带 `currentPassword` 或有效 Bearer token，否则 401——
+否则局域网里任何人都能把密码改掉。
+
 ## 接口契约
 
 复刻层按原版镜像的实测行为实现，几个容易踩的点：

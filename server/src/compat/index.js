@@ -74,16 +74,50 @@ function bodyGuardFor(method, pathname) {
 
 // ---------------- 鉴权 / 安全 ----------------
 
+/**
+ * 设置/修改/关闭访问密码。
+ *   {password}              —— 设置或修改（沿用原版前端的行为）
+ *   {password, enabled}     —— 同时指定开关
+ *   {enabled:false}         —— 关闭（需要 currentPassword 或已登录）
+ *   {enabled:true}          —— 打开（需要已有密码或同时给 password）
+ * 已有密码时，改密/关闭都要求 currentPassword 或 Bearer token，避免局域网里被人随手改掉。
+ */
 on('POST', /^\/api\/settings\/security$/, async (req, res) => {
   const body = await readBody(req);
   const password = String(body.password || '').trim();
-  if (!password) throw new ApiError(400, '密码不能为空');
+  const currentPassword = String(body.currentPassword || '').trim();
+  const hasEnabled = typeof body.enabled === 'boolean';
+  const loggedIn = auth.authed(req);
+
+  // 已有密码且启用中：敏感操作要证明身份
+  if (auth.passwordSet() && auth.securityEnabled() && !loggedIn) {
+    if (!currentPassword) throw new ApiError(401, '请输入当前密码');
+    if (!auth.verify(currentPassword)) throw new ApiError(401, '当前密码错误');
+  }
+
+  if (hasEnabled && body.enabled === false) {
+    auth.setEnabled(false);
+    return ok(res, { enabled: false, hasPassword: auth.hasPassword() }, '访问密码已关闭');
+  }
+
+  if (hasEnabled && body.enabled === true) {
+    if (password) auth.setPassword(password);
+    auth.setEnabled(true);
+    return ok(res, { enabled: true, hasPassword: auth.hasPassword() }, '访问密码已开启');
+  }
+
+  // 原版是 binding 校验：password 缺失或空串都是「请求参数错误」，长度不足才是长度提示
+  if (!password) throw new ApiError(400, '请求参数错误');
   auth.setPassword(password);
-  return ok(res, null, '安全设置更新成功');
+  return ok(res, { enabled: true, hasPassword: auth.hasPassword() }, '安全设置更新成功');
 }, { auth: false });
 
 on('GET', /^\/api\/settings\/security$/, async (req, res) => {
-  return ok(res, { hasPassword: auth.hasPassword() }, 'success');
+  // 默认态与原版逐字段一致：只有 hasPassword。
+  // 仅在关闭访问密码时多带一个 enabled:false，供前端跳过验证流程（对齐契约差分用）。
+  const payload = { hasPassword: auth.passwordSet() };
+  if (!auth.securityEnabled()) payload.enabled = false;
+  return ok(res, payload, 'success');
 }, { auth: false });
 
 on('POST', /^\/api\/auth\/login$/, async (req, res) => {
