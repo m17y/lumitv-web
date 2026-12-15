@@ -1,5 +1,7 @@
 import dns from 'node:dns';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 
 // 采集站/直播源多在只有 A 记录的主机上，IPv6 优先会先卡几秒再回落
 dns.setDefaultResultOrder('ipv4first');
@@ -76,10 +78,26 @@ server.on('clientError', (err, socket) => {
   log.debug('clientError:', err.message);
 });
 
+/** 数据目录不可写时及时告警：否则会出现「改完重启就丢」的诡异现象 */
+function checkDataDirWritable() {
+  const probe = path.join(config.dataDir, `.write-probe-${process.pid}`);
+  try {
+    fs.writeFileSync(probe, 'ok');
+    fs.unlinkSync(probe);
+    return true;
+  } catch (err) {
+    log.error(`数据目录不可写：${config.dataDir}（${err.code || err.message}）`);
+    log.error('容器内以 uid 10001 运行，宿主机目录需要可写，例如：sudo chown -R 10001:10001 ./data');
+    log.error('或者改用命名卷：docker run -v lumitv-data:/app/data ...');
+    return false;
+  }
+}
+
 server.listen(config.port, config.host, () => {
   const shownHost = config.host === '0.0.0.0' ? 'localhost' : config.host;
   log.info(`${config.siteName} 已启动 → http://${shownHost}:${config.port}`);
   log.info(`接口模式：${COMPAT ? '原版兼容（/api/*）' : '自带'}；数据目录 ${config.dataDir}`);
+  checkDataDirWritable();
 });
 
 function shutdown(signal) {
